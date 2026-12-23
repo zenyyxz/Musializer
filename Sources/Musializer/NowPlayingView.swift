@@ -493,26 +493,43 @@ struct NowPlayingSheet: View {
                 .gesture(
                     DragGesture(minimumDistance: 10)
                         .onChanged { value in
-                            if abs(value.translation.width) > abs(value.translation.height) {
-                                artworkDragOffset = value.translation.width
+                            let dx = value.translation.width
+                            let dy = value.translation.height
+                            if abs(dx) >= abs(dy) {
+                                artworkDragOffset = dx
+                                dragDismissOffset = 0
+                            } else if dy > 0 {
+                                dragDismissOffset = dy * 0.85
+                                artworkDragOffset = 0
                             }
                         }
                         .onEnded { value in
                             let dx = value.translation.width
-                            let predicted = value.predictedEndTranslation.width
-                            if dx < -55 || predicted < -140 {
-                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                                    artworkDragOffset = 0
+                            let dy = value.translation.height
+                            let predictedX = value.predictedEndTranslation.width
+                            let predictedY = value.predictedEndTranslation.height
+
+                            if abs(dx) >= abs(dy) {
+                                if dx < -55 || predictedX < -140 {
+                                    withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                                        artworkDragOffset = 0
+                                    }
+                                    triggerNext()
+                                } else if dx > 55 || predictedX > 140 {
+                                    withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                                        artworkDragOffset = 0
+                                    }
+                                    triggerPrevious()
+                                } else {
+                                    withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
+                                        artworkDragOffset = 0
+                                    }
                                 }
-                                triggerNext()
-                            } else if dx > 55 || predicted > 140 {
-                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                                    artworkDragOffset = 0
-                                }
-                                triggerPrevious()
+                            } else if dy > 110 || predictedY > 200 {
+                                dismiss()
                             } else {
-                                withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
-                                    artworkDragOffset = 0
+                                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                                    dragDismissOffset = 0
                                 }
                             }
                         }
