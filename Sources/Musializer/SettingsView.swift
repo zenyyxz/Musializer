@@ -291,7 +291,7 @@ struct SettingsView: View {
                         Button {
                             Task { await library.syncDeviceMediaLibrary() }
                         } label: {
-                            Label("Connect & Sync Apple Music", systemImage: "music.note.house")
+                            Label("Connect to Apple Music", systemImage: "music.note.house")
                         }
                     }
                 } header: {

@@ -19,12 +19,15 @@ final class LibraryStore {
     private let documentsURL: URL
     private let musicDirectoryURL: URL
     private let storeURL: URL
+    private let appleMusicDisconnectedKey = "library.appleMusicDisconnected"
+    var isAppleMusicDisconnected: Bool = false
 
     init() {
         let docs = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
         self.documentsURL = docs
         self.musicDirectoryURL = docs.appendingPathComponent("Music", isDirectory: true)
         self.storeURL = docs.appendingPathComponent("library.json")
+        self.isAppleMusicDisconnected = UserDefaults.standard.bool(forKey: appleMusicDisconnectedKey)
 
         try? fileManager.createDirectory(at: musicDirectoryURL, withIntermediateDirectories: true)
         load()
@@ -42,6 +45,7 @@ final class LibraryStore {
 
     var isAppleMusicConnected: Bool {
         if mediaLibraryTrackCount > 0 { return true }
+        if isAppleMusicDisconnected { return false }
         #if os(iOS)
         return MPMediaLibrary.authorizationStatus() == .authorized
         #else
@@ -341,6 +345,9 @@ final class LibraryStore {
             return
         }
 
+        isAppleMusicDisconnected = false
+        UserDefaults.standard.set(false, forKey: appleMusicDisconnectedKey)
+
         isImporting = true
         defer { isImporting = false }
 
@@ -396,6 +403,8 @@ final class LibraryStore {
         }
         #endif
         tracks.removeAll { $0.source == .mediaLibrary }
+        isAppleMusicDisconnected = true
+        UserDefaults.standard.set(true, forKey: appleMusicDisconnectedKey)
 
         let validIDs = Set(tracks.map(\.id))
         recentTrackIDs.removeAll { !validIDs.contains($0) }
