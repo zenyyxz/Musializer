@@ -1,0 +1,8 @@
+version: 1
+bundleID: com.zendx.Musializer
+product: Musializer
+infoPath: Info.plist
+iconPath: AppIcon.png
+extensions:
+  - product: MusializerWidget
+    infoPath: MusializerWidget-Info.plist
