@@ -76,7 +76,11 @@ struct SearchView: View {
                                     },
                                     onPlayNext: { player.playNext(track) },
                                     onAddToQueue: { player.addToQueue(track) },
-                                    onAddToPlaylist: { playlistTargetTrack = track }
+                                    onAddToPlaylist: { playlistTargetTrack = track },
+                                    onDelete: {
+                                        library.deleteTrack(track)
+                                        player.pruneDeletedTracks(using: library)
+                                    }
                                 )
                             }
                         }

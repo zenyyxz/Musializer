@@ -10,6 +10,9 @@ struct InlineSongCardView: View {
     var onOpenArtist: (String) -> Void
     var onAddToPlaylist: () -> Void
     var onOpenLyrics: () -> Void
+    var onDeleted: () -> Void = {}
+
+    @State private var showDeleteConfirm = false
 
     private var fileFormatText: String {
         switch track.source {
@@ -140,8 +143,38 @@ struct InlineSongCardView: View {
                         .strokeBorder(.white.opacity(0.10), lineWidth: 0.6)
                 )
                 .padding(.horizontal, 26)
+
+                // Delete Song Button
+                Button(role: .destructive) {
+                    showDeleteConfirm = true
+                } label: {
+                    Label("Delete Song", systemImage: "trash")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.red.opacity(0.95))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(Color.red.opacity(0.24), lineWidth: 0.6)
+                        )
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 26)
                 .padding(.bottom, 16)
             }
+        }
+        .alert("Delete \"\(track.title)\"?", isPresented: $showDeleteConfirm) {
+            Button("Delete Song", role: .destructive) {
+                library.deleteTrack(track)
+                player.pruneDeletedTracks(using: library)
+                onDeleted()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(track.source == .localFile
+                 ? "This permanently deletes the audio file from your iPhone and removes it from your library and playlists."
+                 : "This removes the song from Musializer and your playlists. It will stay in your Apple Music app.")
         }
         .mask(
             LinearGradient(

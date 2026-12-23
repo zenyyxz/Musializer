@@ -20,6 +20,7 @@ final class LibraryStore {
     private let musicDirectoryURL: URL
     private let storeURL: URL
     private let appleMusicDisconnectedKey = "library.appleMusicDisconnected"
+    private var isScanning = false
     var isAppleMusicDisconnected: Bool = false
 
     init() {
@@ -179,6 +180,9 @@ final class LibraryStore {
             self.tracks = decoded.tracks
             self.playlists = decoded.playlists
             self.recentTrackIDs = decoded.recentTrackIDs
+            if deduplicateLocalTracks() > 0 {
+                save()
+            }
         } catch {
             // Keep empty defaults if store cannot be decoded
         }
@@ -235,8 +239,81 @@ final class LibraryStore {
         }
     }
 
+    @discardableResult
+    private func deduplicateLocalTracks() -> Int {
+        var keptByLocation: [String: Track] = [:]
+        var remappedIDs: [UUID: UUID] = [:]
+        var result: [Track] = []
+        var removedCount = 0
+
+        for track in tracks {
+            guard track.source == .localFile else {
+                result.append(track)
+                continue
+            }
+
+            if let existing = keptByLocation[track.location],
+               let existingIdx = result.firstIndex(where: { $0.id == existing.id }) {
+                // Keep the richer entry (more plays, listened time, favorite, lyrics)
+                let keepNew = (track.playCount > existing.playCount)
+                    || (track.playCount == existing.playCount && (track.listenedSeconds ?? 0) > (existing.listenedSeconds ?? 0))
+                    || (track.isFavorite && !existing.isFavorite)
+
+                if keepNew {
+                    var merged = track
+                    merged.isFavorite = track.isFavorite || existing.isFavorite
+                    merged.playCount = max(track.playCount, existing.playCount)
+                    merged.listenedSeconds = max(track.listenedSeconds ?? 0, existing.listenedSeconds ?? 0)
+                    if merged.lyrics == nil { merged.lyrics = existing.lyrics }
+                    #if os(iOS)
+                    ArtworkCache.shared.remove(forKey: existing.artworkCacheKey)
+                    #endif
+                    remappedIDs[existing.id] = merged.id
+                    result[existingIdx] = merged
+                    keptByLocation[track.location] = merged
+                } else {
+                    var merged = existing
+                    merged.isFavorite = existing.isFavorite || track.isFavorite
+                    merged.playCount = max(existing.playCount, track.playCount)
+                    merged.listenedSeconds = max(existing.listenedSeconds ?? 0, track.listenedSeconds ?? 0)
+                    if merged.lyrics == nil { merged.lyrics = track.lyrics }
+                    #if os(iOS)
+                    ArtworkCache.shared.remove(forKey: track.artworkCacheKey)
+                    #endif
+                    remappedIDs[track.id] = merged.id
+                    result[existingIdx] = merged
+                    keptByLocation[track.location] = merged
+                }
+                removedCount += 1
+            } else {
+                keptByLocation[track.location] = track
+                result.append(track)
+            }
+        }
+
+        if removedCount > 0 {
+            tracks = result
+            recentTrackIDs = recentTrackIDs.map { remappedIDs[$0] ?? $0 }
+            var seenRecent = Set<UUID>()
+            recentTrackIDs = recentTrackIDs.filter { seenRecent.insert($0).inserted }
+
+            for i in playlists.indices {
+                var seen = Set<UUID>()
+                playlists[i].trackIDs = playlists[i].trackIDs
+                    .map { remappedIDs[$0] ?? $0 }
+                    .filter { seen.insert($0).inserted }
+            }
+        }
+
+        return removedCount
+    }
+
     func rescanLocalFolders() async {
-        let existingLocalPaths = Set(tracks.filter { $0.source == .localFile }.map(\.location))
+        guard !isScanning else { return }
+        isScanning = true
+        defer { isScanning = false }
+
+        var existingLocalPaths = Set(tracks.filter { $0.source == .localFile }.map(\.location))
         var discovered: [(URL, String)] = []
 
         // Scan both Documents root (Files app drops) and Documents/Music
@@ -252,23 +329,31 @@ final class LibraryStore {
                 guard MetadataExtractor.supportedExtensions.contains(ext) else { continue }
                 let rel = prefix.isEmpty ? entry.lastPathComponent : "\(prefix)/\(entry.lastPathComponent)"
                 if !existingLocalPaths.contains(rel) {
+                    existingLocalPaths.insert(rel)
                     discovered.append((entry, rel))
                 }
             }
         }
 
-        guard !discovered.isEmpty else { return }
-
-        isImporting = true
-        defer { isImporting = false }
-
         var added = 0
-        for (url, rel) in discovered {
-            if let track = await buildTrack(from: url, relativePath: rel) {
-                tracks.append(track)
-                added += 1
+        if !discovered.isEmpty {
+            isImporting = true
+            defer { isImporting = false }
+
+            for (url, rel) in discovered {
+                // Re-check before appending to guarantee no duplicate paths
+                if tracks.contains(where: { $0.source == .localFile && $0.location == rel }) {
+                    continue
+                }
+                if let track = await buildTrack(from: url, relativePath: rel) {
+                    tracks.append(track)
+                    added += 1
+                }
             }
         }
+
+        // Also deduplicate any previously duplicated local tracks
+        let deduped = deduplicateLocalTracks()
 
         // Prune local file tracks whose files were removed via Files app
         let validBefore = tracks.count
@@ -279,7 +364,7 @@ final class LibraryStore {
         }
         let removed = validBefore - tracks.count
 
-        if added > 0 || removed > 0 {
+        if added > 0 || removed > 0 || deduped > 0 {
             let validIDs = Set(tracks.map(\.id))
             recentTrackIDs.removeAll { !validIDs.contains($0) }
             for i in playlists.indices {
@@ -288,6 +373,8 @@ final class LibraryStore {
             save()
             if added > 0 {
                 statusMessage = "Added \(added) new song\(added == 1 ? "" : "s") from Files"
+            } else if deduped > 0 {
+                statusMessage = "Removed \(deduped) duplicate\(deduped == 1 ? "" : "s")"
             }
         }
     }

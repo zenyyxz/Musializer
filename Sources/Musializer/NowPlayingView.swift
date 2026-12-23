@@ -206,6 +206,15 @@ struct NowPlayingSheet: View {
                                         withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) {
                                             mode = .lyrics
                                         }
+                                    },
+                                    onDeleted: {
+                                        if player.currentTrack == nil {
+                                            dismiss()
+                                        } else {
+                                            withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) {
+                                                mode = .player
+                                            }
+                                        }
                                     }
                                 )
                                 .frame(maxHeight: .infinity)
