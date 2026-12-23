@@ -122,6 +122,16 @@ struct InlineLyricsView: View {
                     .background(Color.musicAccent, in: Capsule())
                 } else {
                     Menu {
+                        if !lines.isEmpty {
+                            Button {
+                                if let active = lines.first(where: { $0.id == activeLineID && !$0.text.isEmpty }) ?? lines.first(where: { !$0.text.isEmpty }) {
+                                    shareCardLine = active
+                                }
+                            } label: {
+                                Label("Create Lyric Card", systemImage: "quote.bubble")
+                            }
+                            Divider()
+                        }
                         Button {
                             Task { await fetchLyrics(forceOnline: true) }
                         } label: {
@@ -322,7 +332,7 @@ struct InlineLyricsView: View {
             }
         }
         .sheet(item: $shareCardLine) { line in
-            LyricShareCardSheet(track: track, quote: line.text)
+            LyricShareCardSheet(track: track, allLines: lines, initialLine: line)
         }
     }
 
