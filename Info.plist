@@ -16,6 +16,8 @@
     <false/>
     <key>NSAppleMusicUsageDescription</key>
     <string>Musializer reads your local music library so you can browse and play songs on your device.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Musializer saves lyric cards to your Photos library when you tap Save to Photos.</string>
     <key>UILaunchScreen</key>
     <dict>
         <key>UIColorName</key>

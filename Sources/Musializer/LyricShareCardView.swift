@@ -1,5 +1,6 @@
 import SwiftUI
 #if os(iOS)
+import Photos
 import UIKit
 #endif
 
@@ -8,14 +9,57 @@ struct LyricCardPosterView: View {
     let quote: String
 
     var body: some View {
-        ZStack {
-            // Background
-            Group {
+        VStack(alignment: .leading, spacing: 20) {
+            // Header
+            HStack(spacing: 12) {
+                ArtworkView(cacheKey: track.artworkCacheKey, title: track.title, size: 48, cornerRadius: 10)
+                    .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(track.artist)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+
+            Spacer(minLength: 10)
+
+            Text("“\(quote)”")
+                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineSpacing(4)
+                .minimumScaleFactor(0.6)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Spacer(minLength: 10)
+
+            HStack(spacing: 6) {
+                Image(systemName: "waveform")
+                    .font(.caption2.bold())
+                Text("Musializer")
+                    .font(.caption2.weight(.bold))
+                    .tracking(1.1)
+            }
+            .foregroundStyle(.white.opacity(0.68))
+        }
+        .padding(26)
+        .frame(width: 320, height: 380)
+        .background {
+            ZStack {
                 #if os(iOS)
                 if let image = ArtworkCache.shared.image(forKey: track.artworkCacheKey) {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
+                        .frame(width: 320, height: 380)
+                        .clipped()
                         .blur(radius: 42)
                         .scaleEffect(1.3)
                         .saturation(1.25)
@@ -33,57 +77,16 @@ struct LyricCardPosterView: View {
                     endPoint: .bottomTrailing
                 )
                 #endif
-            }
-            .overlay(
+
                 LinearGradient(
-                    colors: [.black.opacity(0.25), .black.opacity(0.62)],
+                    colors: [.black.opacity(0.25), .black.opacity(0.65)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-            )
-
-            VStack(alignment: .leading, spacing: 20) {
-                // Header
-                HStack(spacing: 12) {
-                    ArtworkView(cacheKey: track.artworkCacheKey, title: track.title, size: 48, cornerRadius: 10)
-                        .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Text(track.artist)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.75))
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                }
-
-                Spacer(minLength: 10)
-
-                Text("“\(quote)”")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineSpacing(4)
-                    .minimumScaleFactor(0.65)
-                    .multilineTextAlignment(.leading)
-
-                Spacer(minLength: 10)
-
-                HStack {
-                    Image(systemName: "waveform")
-                        .font(.caption2.bold())
-                    Text("Musializer")
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.1)
-                }
-                .foregroundStyle(.white.opacity(0.65))
             }
-            .padding(24)
+            .frame(width: 320, height: 380)
+            .clipped()
         }
-        .frame(width: 320, height: 380)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -98,7 +101,11 @@ struct LyricShareCardSheet: View {
     let quote: String
 
     @State private var renderedImage: Image?
-    @State private var savedBanner = false
+    #if os(iOS)
+    @State private var renderedUIImage: UIImage?
+    #endif
+    @State private var saveMessage: String?
+    @State private var isSaving = false
 
     var body: some View {
         NavigationStack {
@@ -118,18 +125,42 @@ struct LyricShareCardSheet: View {
                         .padding(.horizontal, 32)
 
                     if let renderedImage {
-                        ShareLink(
-                            item: renderedImage,
-                            preview: SharePreview("\(track.title) — \(track.artist)", image: renderedImage)
-                        ) {
-                            Label("Share Lyric Card", systemImage: "square.and.arrow.up")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.black)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        VStack(spacing: 10) {
+                            #if os(iOS)
+                            Button {
+                                saveToPhotos()
+                            } label: {
+                                Label(isSaving ? "Saving…" : "Save to Photos", systemImage: "square.and.arrow.down")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(.black)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isSaving)
+                            #endif
+
+                            ShareLink(
+                                item: renderedImage,
+                                preview: SharePreview("\(track.title) — \(track.artist)", image: renderedImage)
+                            ) {
+                                Label("Share Lyric Card", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
                         }
                         .padding(.horizontal, 32)
+                    }
+
+                    if let saveMessage {
+                        Label(saveMessage, systemImage: saveMessage.contains("Saved") ? "checkmark.circle.fill" : "exclamationmark.circle")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(saveMessage.contains("Saved") ? Color.green : Color.orange)
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     }
 
                     Spacer()
@@ -159,8 +190,44 @@ struct LyricShareCardSheet: View {
         renderer.scale = 3.0
         #if os(iOS)
         if let uiImage = renderer.uiImage {
+            renderedUIImage = uiImage
             renderedImage = Image(uiImage: uiImage)
         }
         #endif
     }
+
+    #if os(iOS)
+    private func saveToPhotos() {
+        guard let image = renderedUIImage, !isSaving else { return }
+        isSaving = true
+        saveMessage = nil
+
+        Task {
+            let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard status == .authorized || status == .limited else {
+                await MainActor.run {
+                    isSaving = false
+                    withAnimation { saveMessage = "Allow Photos access in Settings to save." }
+                }
+                return
+            }
+
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAsset(from: image)
+                }
+                await MainActor.run {
+                    isSaving = false
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation { saveMessage = "Saved to Photos" }
+                }
+            } catch {
+                await MainActor.run {
+                    isSaving = false
+                    withAnimation { saveMessage = "Could not save image." }
+                }
+            }
+        }
+    }
+    #endif
 }
