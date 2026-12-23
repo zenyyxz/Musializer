@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
@@ -8,6 +11,8 @@ struct SettingsView: View {
 
     @State private var showResetConfirm = false
     @State private var showClearLyricsConfirm = false
+    @State private var showDisconnectAppleMusicConfirm = false
+    @State private var showClearMusicFolderConfirm = false
 
     var body: some View {
         NavigationStack {
@@ -238,6 +243,63 @@ struct SettingsView: View {
                         Text("\(library.tracks.filter { $0.lyrics?.isEmpty == false }.count)")
                             .foregroundStyle(.secondary)
                     }
+
+                    Button(role: .destructive) {
+                        showClearMusicFolderConfirm = true
+                    } label: {
+                        HStack {
+                            Label("Clear Musializer/Music Folder", systemImage: "folder.badge.minus")
+                            Spacer()
+                            let folderCount = library.musicFolderFileCount()
+                            if folderCount > 0 {
+                                Text("\(folderCount)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                // Apple Music Connection
+                Section {
+                    if library.isAppleMusicConnected {
+                        HStack {
+                            Label("Status", systemImage: "music.note.house.fill")
+                            Spacer()
+                            Text(library.mediaLibraryTrackCount > 0
+                                 ? "Connected (\(library.mediaLibraryTrackCount))"
+                                 : "Authorized")
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Button(role: .destructive) {
+                            showDisconnectAppleMusicConfirm = true
+                        } label: {
+                            Label("Disconnect from Apple Music", systemImage: "minus.circle")
+                        }
+
+                        #if os(iOS)
+                        Button {
+                            if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(settingsURL)
+                            }
+                        } label: {
+                            Label("Manage Permission in iOS Settings", systemImage: "gear")
+                        }
+                        #endif
+                    } else {
+                        Button {
+                            Task { await library.syncDeviceMediaLibrary() }
+                        } label: {
+                            Label("Connect & Sync Apple Music", systemImage: "music.note.house")
+                        }
+                    }
+                } header: {
+                    Text("Apple Music")
+                } footer: {
+                    Text(library.isAppleMusicConnected
+                         ? "Disconnecting removes all synced Apple Music songs from Musializer. To revoke system access completely, toggle Media & Apple Music off in iOS Settings."
+                         : "Syncs local, non-DRM songs already downloaded on your iPhone.")
                 }
 
                 // Reset
@@ -272,6 +334,34 @@ struct SettingsView: View {
                     settings.resetDefaults()
                 }
                 Button("Cancel", role: .cancel) {}
+            }
+            .alert("Disconnect from Apple Music?", isPresented: $showDisconnectAppleMusicConfirm) {
+                Button("Disconnect", role: .destructive) {
+                    _ = library.disconnectAppleMusic()
+                    player.pruneDeletedTracks(using: library)
+                }
+                #if os(iOS)
+                Button("Open iOS Settings") {
+                    _ = library.disconnectAppleMusic()
+                    player.pruneDeletedTracks(using: library)
+                    if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(settingsURL)
+                    }
+                }
+                #endif
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes \(library.mediaLibraryTrackCount) synced Apple Music song\(library.mediaLibraryTrackCount == 1 ? "" : "s") from Musializer and your playlists. Your songs stay untouched in the Apple Music app.")
+            }
+            .alert("Clear Musializer/Music Folder?", isPresented: $showClearMusicFolderConfirm) {
+                Button("Clear Folder", role: .destructive) {
+                    _ = library.clearMusicFolder()
+                    player.pruneDeletedTracks(using: library)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                let count = max(library.musicFolderFileCount(), library.localMusicFolderTrackCount)
+                Text("This permanently deletes \(count) file\(count == 1 ? "" : "s") inside On My iPhone → Musializer → Music and removes them from your library and playlists. This cannot be undone.")
             }
         }
         .tint(settings.accentTheme.color)

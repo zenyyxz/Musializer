@@ -730,6 +730,34 @@ final class AudioPlayerService {
         currentIndex = 0
     }
 
+    func pruneDeletedTracks(using store: LibraryStore) {
+        let validIDs = Set(store.tracks.map(\.id))
+        queue.removeAll { !validIDs.contains($0.id) }
+        originalQueue.removeAll { !validIDs.contains($0.id) }
+
+        if let current = currentTrack, !validIDs.contains(current.id) {
+            cleanupCurrentItem()
+            player = nil
+            currentTrack = nil
+            isPlaying = false
+            currentTime = 0
+            duration = 0
+            currentIndex = 0
+            UserDefaults.standard.removeObject(forKey: savedStateKey)
+            updateNowPlayingInfo()
+            WidgetBridge.save(
+                track: nil,
+                isPlaying: false,
+                currentTime: 0,
+                duration: 0,
+                library: store
+            )
+        } else if let current = currentTrack, let newIdx = queue.firstIndex(where: { $0.id == current.id }) {
+            currentIndex = newIdx
+            savePlaybackState()
+        }
+    }
+
     // MARK: - Sleep Timer
 
     func setSleepTimer(_ option: SleepTimerOption) {

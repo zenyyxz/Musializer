@@ -32,6 +32,31 @@ final class LibraryStore {
 
     // MARK: - Derived Collections
 
+    var mediaLibraryTrackCount: Int {
+        tracks.filter { $0.source == .mediaLibrary }.count
+    }
+
+    var localMusicFolderTrackCount: Int {
+        tracks.filter { $0.source == .localFile && $0.location.hasPrefix("Music/") }.count
+    }
+
+    var isAppleMusicConnected: Bool {
+        if mediaLibraryTrackCount > 0 { return true }
+        #if os(iOS)
+        return MPMediaLibrary.authorizationStatus() == .authorized
+        #else
+        return false
+        #endif
+    }
+
+    var isAppleMusicPermissionGranted: Bool {
+        #if os(iOS)
+        return MPMediaLibrary.authorizationStatus() == .authorized
+        #else
+        return false
+        #endif
+    }
+
     var favoriteTracks: [Track] {
         tracks.filter { $0.isFavorite }
     }
@@ -361,6 +386,78 @@ final class LibraryStore {
         #else
         statusMessage = "Device Music Library sync is available on iPhone."
         #endif
+    }
+
+    func disconnectAppleMusic() -> Int {
+        let removedTracks = tracks.filter { $0.source == .mediaLibrary }
+        #if os(iOS)
+        for track in removedTracks {
+            ArtworkCache.shared.remove(forKey: track.artworkCacheKey)
+        }
+        #endif
+        tracks.removeAll { $0.source == .mediaLibrary }
+
+        let validIDs = Set(tracks.map(\.id))
+        recentTrackIDs.removeAll { !validIDs.contains($0) }
+        for i in playlists.indices {
+            playlists[i].trackIDs.removeAll { !validIDs.contains($0) }
+        }
+
+        save()
+        if removedTracks.isEmpty {
+            statusMessage = "Removed Apple Music connection in app"
+        } else {
+            statusMessage = "Removed \(removedTracks.count) Apple Music song\(removedTracks.count == 1 ? "" : "s")"
+        }
+        return removedTracks.count
+    }
+
+    func musicFolderFileCount() -> Int {
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: musicDirectoryURL,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        return entries.count
+    }
+
+    func clearMusicFolder() -> Int {
+        var deletedFiles = 0
+        if let entries = try? fileManager.contentsOfDirectory(
+            at: musicDirectoryURL,
+            includingPropertiesForKeys: nil,
+            options: []
+        ) {
+            for entry in entries {
+                if (try? fileManager.removeItem(at: entry)) != nil {
+                    deletedFiles += 1
+                }
+            }
+        }
+        try? fileManager.createDirectory(at: musicDirectoryURL, withIntermediateDirectories: true)
+
+        let removedTracks = tracks.filter { $0.source == .localFile && $0.location.hasPrefix("Music/") }
+        #if os(iOS)
+        for track in removedTracks {
+            ArtworkCache.shared.remove(forKey: track.artworkCacheKey)
+        }
+        #endif
+        tracks.removeAll { $0.source == .localFile && $0.location.hasPrefix("Music/") }
+
+        let validIDs = Set(tracks.map(\.id))
+        recentTrackIDs.removeAll { !validIDs.contains($0) }
+        for i in playlists.indices {
+            playlists[i].trackIDs.removeAll { !validIDs.contains($0) }
+        }
+
+        save()
+        let count = max(deletedFiles, removedTracks.count)
+        if count > 0 {
+            statusMessage = "Cleared \(count) item\(count == 1 ? "" : "s") from Musializer/Music"
+        } else {
+            statusMessage = "Musializer/Music folder is already empty"
+        }
+        return count
     }
 
     // MARK: - Track Mutations
